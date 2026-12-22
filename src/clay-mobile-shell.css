@@ -1,0 +1,129 @@
+/*
+ * Clay mobile shell (variant B): compact sidebar where the native navigation
+ * rail becomes a horizontal scroller above the thread list.
+ *
+ * Installed BB 0.52 DOM (compact viewport only):
+ *   [data-sidebar="panel"][data-vaul-drawer-direction="left"]
+ *     [data-sidebar="sidebar"] > div.grid
+ *       nav[data-testid="sidebar-navigation-rail"][data-sidebar-navigation-placement="rail"]
+ *         [data-testid="app-nav-rail"] > div (Home / nav items / More)
+ *       [data-testid="nav-rail-sidebar-body"] (top reserve row + Clay inbox)
+ *       div.col-start-1.row-start-2 (Settings button)
+ *       [data-testid="sidebar-footer-body"] (footer actions)
+ *
+ * Only activates when Clay's own root is mounted inside the compact panel.
+ * Desktop and wide/chat layouts never render [data-sidebar="panel"], so they
+ * are untouched. The native panel width (--sidebar-width-mobile), swipe
+ * handlers, focus trap, trigger and all original buttons stay untouched; only
+ * the inner grid layout changes.
+ */
+
+/* Single flow: horizontal navigation row, full-width list, bottom action bar. */
+[data-sidebar="panel"][data-vaul-drawer-direction="left"]:has([data-clay-hybrid="true"])
+  [data-sidebar="sidebar"]
+  > div.grid {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Rail -> horizontal scrollable row across the top. */
+[data-sidebar="panel"][data-vaul-drawer-direction="left"]:has([data-clay-hybrid="true"])
+  [data-sidebar="sidebar"]
+  > div.grid
+  > nav[data-testid="sidebar-navigation-rail"][data-sidebar-navigation-placement="rail"] {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  background: transparent;
+}
+
+[data-sidebar="panel"][data-vaul-drawer-direction="left"]:has([data-clay-hybrid="true"])
+  [data-sidebar="sidebar"]
+  > div.grid
+  > nav[data-testid="sidebar-navigation-rail"][data-sidebar-navigation-placement="rail"]::-webkit-scrollbar {
+  display: none;
+}
+
+/* Inner rail list: horizontal, content-sized, scrolls inside the nav above. */
+[data-sidebar="panel"][data-vaul-drawer-direction="left"]:has([data-clay-hybrid="true"])
+  [data-testid="app-nav-rail"] {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  width: max-content;
+  min-width: 100%;
+  min-height: 0;
+  padding: 0;
+}
+
+[data-sidebar="panel"][data-vaul-drawer-direction="left"]:has([data-clay-hybrid="true"])
+  [data-testid="app-nav-rail"]
+  > div {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  width: max-content;
+  min-width: 100%;
+  height: auto;
+  min-height: 0;
+  gap: 6px;
+  padding: 6px 10px 6px 52px;
+  overflow: visible;
+  scroll-snap-type: none;
+}
+
+[data-sidebar="panel"][data-vaul-drawer-direction="left"]:has([data-clay-hybrid="true"])
+  [data-testid="app-nav-rail"]
+  > div
+  > * {
+  flex: none;
+}
+
+/* Body (Spaces controls, search, Clay list) gets the full width and height. */
+[data-sidebar="panel"][data-vaul-drawer-direction="left"]:has([data-clay-hybrid="true"])
+  [data-sidebar="sidebar"]
+  > div.grid
+  > [data-testid="nav-rail-sidebar-body"] {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Native Settings button and footer actions remain in the bottom row. */
+[data-sidebar="panel"][data-vaul-drawer-direction="left"]:has([data-clay-hybrid="true"])
+  [data-sidebar="sidebar"]
+  > div.grid
+  > div.col-start-1.row-start-2 {
+  grid-column: 1;
+  grid-row: 3;
+  align-self: stretch;
+  height: auto;
+}
+
+[data-sidebar="panel"][data-vaul-drawer-direction="left"]:has([data-clay-hybrid="true"])
+  [data-sidebar="sidebar"]
+  > div.grid
+  > [data-testid="sidebar-footer-body"] {
+  grid-column: 2;
+  grid-row: 3;
+  min-width: 0;
+  min-height: 0;
+}

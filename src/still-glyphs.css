@@ -1,0 +1,25 @@
+/*
+ * bb's own status glyph, drawn here for another plugin's row status, pulses and
+ * shines forever. Any running animation keeps Chromium redrawing the window at
+ * the display's refresh rate (see StatusGlyph), so inside this plugin the glyph
+ * holds still, the way bb already draws it under [aria-hidden]: same shape and
+ * colour, no motion and no shine mask. Unlayered and !important, because these
+ * rules have to outrank bb's own stylesheet, not just Tailwind's utilities.
+ */
+.bb-sidebar-still,
+.bb-sidebar-still * {
+  animation: none !important;
+  will-change: auto !important;
+}
+
+/*
+ * A plugin's own icon ("<pluginId>/<name>") is a currentColor box that bb cuts
+ * to shape with an inline mask, on a [data-plugin-icon-asset] element. That
+ * mask is the icon, so it stays; without it the row shows a filled square. It
+ * is a still image, and being inline it already replaces the shine mask.
+ */
+.bb-sidebar-still,
+.bb-sidebar-still *:not([data-plugin-icon-asset]) {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}

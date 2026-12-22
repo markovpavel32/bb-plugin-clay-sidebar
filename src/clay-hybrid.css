@@ -1,0 +1,147 @@
+@import "./clay-tree.css";
+
+/*
+ * Clay trial additions. The active ryadom-clay theme raises selector
+ * specificity with `.dark [data-bb-sidebar-root] ...`; every override below
+ * adds `[data-clay-hybrid="true"]` so it wins without `!important`, and reads
+ * the theme's own --ry-* tokens where they exist.
+ */
+[data-bb-sidebar-root][data-clay-hybrid="true"] {
+  --clay-ink: var(--ry-row-ink, var(--foreground));
+  --clay-title: var(--foreground);
+  --clay-meta: var(--ry-meta, var(--muted-foreground));
+  --clay-accent: var(--ry-send, var(--primary));
+  --clay-row-radius: var(--ry-row-radius, 8px);
+  --clay-line: color-mix(in oklab, var(--clay-meta) 24%, transparent);
+}
+
+/* Top attention queue: links only, never a shelf or a lifecycle action. */
+[data-bb-sidebar-root][data-clay-hybrid="true"] .bb-clay-attention {
+  margin: 2px 0 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--clay-line);
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] .bb-clay-attention-head {
+  display: flex;
+  width: 100%;
+  min-height: 30px;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 4px;
+  border: 0;
+  border-radius: var(--clay-row-radius);
+  background: transparent;
+  color: var(--clay-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] .bb-clay-attention-head:hover {
+  background: var(--sidebar-accent);
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] .bb-clay-attention-head:focus-visible {
+  outline: 2px solid var(--clay-accent);
+  outline-offset: -2px;
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] .bb-clay-attention-head > [data-icon="CircleQuestion"] {
+  color: var(--clay-accent);
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] .bb-clay-attention-title {
+  color: var(--clay-title);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] .bb-clay-attention-rule {
+  height: 1px;
+  flex: 1;
+  background: var(--clay-line);
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] .bb-clay-attention-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 32px;
+  padding: 6px 8px;
+  border-radius: var(--clay-row-radius);
+  color: var(--clay-ink);
+  text-decoration: none;
+  transition: background-color 120ms ease-out;
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] .bb-clay-attention-row:hover {
+  background: var(--sidebar-accent);
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] .bb-clay-attention-row:focus-visible {
+  outline: 2px solid var(--clay-accent);
+  outline-offset: -2px;
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] [data-clay-attention-dot] {
+  width: 6px;
+  height: 6px;
+  margin-top: 5px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--clay-accent);
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] [data-clay-attention-kind="error"] [data-clay-attention-dot] {
+  background: var(--destructive, var(--bb-sidebar-red-600));
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] [data-clay-attention-kind="limit"] [data-clay-attention-dot] {
+  background: var(--warning, var(--bb-sidebar-amber-700));
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] .bb-clay-attention-row-title {
+  display: block;
+  overflow: hidden;
+  color: var(--clay-title);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] .bb-clay-attention-row-meta {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  color: var(--clay-meta);
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] [data-clay-attention-reason] {
+  flex: none;
+  color: var(--clay-accent);
+  font-weight: 500;
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] [data-clay-attention-kind="error"] [data-clay-attention-reason] {
+  color: var(--destructive, var(--bb-sidebar-red-600));
+}
+
+[data-bb-sidebar-root][data-clay-hybrid="true"] [data-clay-attention-kind="limit"] [data-clay-attention-reason] {
+  color: var(--warning, var(--bb-sidebar-amber-700));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-bb-sidebar-root][data-clay-hybrid="true"] .bb-clay-attention-row {
+    transition: none;
+  }
+}

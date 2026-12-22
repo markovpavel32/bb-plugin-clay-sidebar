@@ -1,0 +1,477 @@
+import { useInboxChildList, type InboxChildListInputs } from "./InboxContext";
+import { useSidebarThreadSplit, useSidebarThreads } from "./bb-sdk";
+import { useId, useState, type ReactNode } from "react";
+import { useRealtime, type PluginSidebarThread } from "@get-bb/plugin-sdk/app";
+import { Icon } from "./components/Icon";
+import { Tooltip } from "./components/Tooltip";
+import { ClayCurrentMeta, ClayRowEnd, ClayTouchSub } from "./ClayRowParts";
+import { cn } from "./lib/utils";
+import { CompactStatus, StatusGlyph } from "./StatusGlyph";
+import { threadStatusLabel, useThreadStatusSnapshot, useWorkingForDisplay } from "./StatusSlot";
+import { RateLimitRecovery } from "./RateLimitRecovery";
+import { limitStatus } from "./rate-limit-labels";
+import { useWorkingSinceContext } from "./useWorkingSince";
+import { threadDisplayTitle } from "./inbox";
+import { canParkThread } from "./lifecycle";
+import { RowContextMenu } from "./RowContextMenu";
+import { InlineThreadTitle } from "./InlineThreadTitle";
+import { ThreadDetailsTooltip } from "./ThreadDetailsTooltip";
+import { useThreadWorkflow, WorkflowBadge } from "./WorkflowBadge";
+import {
+  childStatusIndicator,
+  childStatusKind,
+  childStatusPhrase,
+  childStatusSummary,
+  childSubtree,
+  threadAsksForInput,
+  type ThreadWorking,
+} from "./child-status";
+import { childStatusBadgeClass, GrandchildDisclosureButton, type GrandchildDisclosure } from "./GrandchildDisclosure";
+import { childThreadSortOf, type ChildThreadSort } from "./sidebar-settings";
+import { ChildThreadIcon, compareChildThreads, useChildThreadDisplay } from "./ChildThreadDisplay";
+import { ProviderGlyph } from "./ProviderGlyph";
+import { ProjectFavicon } from "./ProjectFavicon";
+import { projectIconUrl } from "./project-icons";
+import { PROJECT_ICONS_CHANNEL } from "./realtime-channels";
+const MAX_CHILD_DOTS = 3;
+
+export function childThreadsByParent(
+  threads: readonly PluginSidebarThread[],
+  sort: ChildThreadSort = childThreadSortOf(null),
+): ReadonlyMap<string, readonly PluginSidebarThread[]> {
+  const result = new Map<string, PluginSidebarThread[]>();
+  for (const thread of threads) {
+    if (thread.isArchived || !thread.parentThreadId) continue;
+    const siblings = result.get(thread.parentThreadId) ?? [];
+    siblings.push(thread);
+    result.set(thread.parentThreadId, siblings);
+  }
+  for (const siblings of result.values()) {
+    siblings.sort(compareChildThreads(sort));
+  }
+  return result;
+}
+
+/**
+ * Whether a child earns a row while its section is collapsed: anything with
+ * a status to report (failed, waiting on the user, finished but unread, or
+ * still working). Read and idle children fold away; so does any indicator bb
+ * ships later, until it is given a kind. This is the same set the collapsed
+ * badge counts, so the rows and the badge never disagree.
+ */
+function childNeedsAttention(thread: PluginSidebarThread, isWorking: ThreadWorking): boolean {
+  return childStatusKind(thread, isWorking) !== null;
+}
+
+/** Children retained while collapsed, including paths to visible descendants. */
+export function collapsedChildThreads(
+  threads: readonly PluginSidebarThread[],
+  childrenByParent: ReadonlyMap<string, readonly PluginSidebarThread[]>,
+  activeThreadId: string | null | undefined,
+  showAttentionChildren: boolean,
+  isWorking: ThreadWorking,
+): PluginSidebarThread[] {
+  return threads.filter((child) => {
+    if (child.isArchived) return false;
+    return childSubtree([child], childrenByParent).some(
+      (descendant) =>
+        descendant.id === activeThreadId || (showAttentionChildren && childNeedsAttention(descendant, isWorking)),
+    );
+  });
+}
+
+/** Working children retained while collapsed, plus the selected child's path. */
+export function collapsedWorkingChildThreads(
+  threads: readonly PluginSidebarThread[],
+  childrenByParent: ReadonlyMap<string, readonly PluginSidebarThread[]>,
+  activeThreadId: string | null | undefined,
+  showWorkingChildren: boolean,
+  isWorking: ThreadWorking,
+): PluginSidebarThread[] {
+  return threads.filter((child) => {
+    if (child.isArchived) return false;
+    return childSubtree([child], childrenByParent).some(
+      (descendant) => descendant.id === activeThreadId || (showWorkingChildren && isWorking(descendant)),
+    );
+  });
+}
+
+function ChildThreadDots({ threads }: { threads: readonly PluginSidebarThread[] }) {
+  const { iconStyle, providerById } = useChildThreadDisplay();
+  const visibleThreads = threads.filter((thread) => !thread.isArchived);
+  if (iconStyle === "provider") {
+    // One glyph per agent: three identical logos would say nothing.
+    const providerIds = [...new Set(visibleThreads.map((thread) => thread.providerId))].slice(0, MAX_CHILD_DOTS);
+    return (
+      <span className="flex shrink-0 items-center gap-0.5" aria-hidden>
+        {providerIds.map((providerId) => (
+          <span key={providerId} data-child-thread-dot="">
+            <ProviderGlyph
+              providerId={providerId}
+              provider={providerById.get(providerId) ?? null}
+              className="size-3 [&_span]:size-2.5"
+            />
+          </span>
+        ))}
+      </span>
+    );
+  }
+  return (
+    <span className="flex shrink-0 items-center" aria-hidden>
+      {visibleThreads.slice(0, MAX_CHILD_DOTS).map((thread, index) => (
+        <span key={thread.id} data-child-thread-dot="" className={cn(index > 0 && "-ml-1")}>
+          <ChildThreadIcon thread={thread} discClassName="size-[9px] border-[1.5px] border-sidebar" />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function ChildThreadBadge({
+  threads,
+  childrenByParent,
+  expanded,
+  controls,
+  onToggle,
+}: {
+  threads: readonly PluginSidebarThread[];
+  /** When given, descendants count toward the status rollup (not the count). */
+  childrenByParent?: ReadonlyMap<string, readonly PluginSidebarThread[]>;
+  expanded: boolean;
+  controls: string;
+  onToggle: () => void;
+}) {
+  const visibleThreads = threads.filter((thread) => !thread.isArchived);
+  const count = visibleThreads.length;
+  const isWorking = useWorkingForDisplay();
+  const summary = childStatusSummary(
+    childrenByParent ? childSubtree(visibleThreads, childrenByParent) : visibleThreads,
+    isWorking,
+  );
+  const tooltip = `${count} child thread${count === 1 ? "" : "s"}${childStatusPhrase(summary)}`;
+
+  return (
+    <Tooltip
+      label={
+        <span className="flex items-center gap-2">
+          <ChildThreadDots threads={threads} />
+          {tooltip}
+        </span>
+      }
+      side="bottom"
+    >
+      <button
+        type="button"
+        data-thread-control="child-badge"
+        data-clay-disclosure=""
+        aria-label={tooltip}
+        aria-expanded={expanded}
+        aria-controls={controls}
+        data-child-status={summary.dominant ?? undefined}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onToggle();
+        }}
+        className={cn(
+          "pointer-events-auto flex h-5 shrink-0 items-center gap-1 rounded-full px-1.5 text-xs font-medium",
+          "outline-none focus-visible:ring-1 focus-visible:ring-ring",
+          childStatusBadgeClass(summary.dominant),
+        )}
+      >
+        {summary.dominant ? (
+          <StatusGlyph indicator={childStatusIndicator(summary.dominant)} label={null} className="size-3" />
+        ) : null}
+        <span className="tabular-nums">{count}</span>
+        <Icon name={expanded ? "ChevronDown" : "ChevronRight"} className="size-3" aria-hidden />
+      </button>
+    </Tooltip>
+  );
+}
+
+type ChildThreadListProps = {
+  threads: readonly PluginSidebarThread[];
+  id?: string;
+  /** When false, only children on the path to the active descendant show. */
+  expanded?: boolean;
+  /** While collapsed, keep working children and the selected path. */
+  showRunningChildrenWhenCollapsed?: boolean;
+  /** The project of the thread these children hang from. */
+  parentProjectId?: string | null;
+} & InboxChildListInputs;
+
+/**
+ * Draws nothing while collapsed with no child to keep in view. The rows below
+ * unmount then, so their disclosure state resets as it does when a card
+ * leaves the list out.
+ */
+export function ChildThreadList(props: ChildThreadListProps) {
+  const inputs = useInboxChildList(props);
+  const {
+    threads,
+    childrenByParent,
+    activeThreadId,
+    expanded = true,
+    showRunningChildrenWhenCollapsed = false,
+  } = inputs;
+  const isWorking = useWorkingForDisplay();
+  const visibleThreads = expanded
+    ? threads.filter((thread) => !thread.isArchived)
+    : collapsedWorkingChildThreads(
+        threads,
+        childrenByParent,
+        activeThreadId,
+        showRunningChildrenWhenCollapsed,
+        isWorking,
+      );
+  if (!expanded && visibleThreads.length === 0) return null;
+  return <ChildThreadRows {...inputs} visibleThreads={visibleThreads} isWorking={isWorking} />;
+}
+
+function ChildThreadRows({
+  childrenByParent,
+  now,
+  id,
+  activeThreadId,
+  showRunningChildrenWhenCollapsed = false,
+  parentProjectId,
+  onThreadOpen,
+  visibleThreads,
+  isWorking,
+  settledThreadIds,
+}: ReturnType<typeof useInboxChildList<ChildThreadListProps>> & {
+  visibleThreads: readonly PluginSidebarThread[];
+  isWorking: ThreadWorking;
+}) {
+  const disclosureId = useId();
+  const { projects } = useSidebarThreads();
+  const [expandedDescendantParentIds, setExpandedDescendantParentIds] = useState<ReadonlySet<string>>(() => new Set());
+
+  const toggleDescendants = (threadId: string) => {
+    setExpandedDescendantParentIds((current) => {
+      const next = new Set(current);
+      if (next.has(threadId)) {
+        next.delete(threadId);
+      } else {
+        next.add(threadId);
+      }
+      return next;
+    });
+  };
+
+  const renderRows = (
+    siblings: readonly PluginSidebarThread[],
+    depth: number,
+    ancestors: ReadonlySet<string>,
+    siblingParentProjectId: string | null | undefined,
+  ): ReactNode =>
+    siblings.map((child) => {
+      const path = new Set(ancestors).add(child.id);
+      const descendants = (childrenByParent.get(child.id) ?? []).filter(
+        (thread) => !thread.isArchived && !path.has(thread.id),
+      );
+      const descendantsExpanded = expandedDescendantParentIds.has(child.id);
+      const visibleDescendants = descendantsExpanded
+        ? descendants
+        : collapsedWorkingChildThreads(
+            descendants,
+            childrenByParent,
+            activeThreadId,
+            showRunningChildrenWhenCollapsed,
+            isWorking,
+          );
+      const descendantsId = `${disclosureId}-${child.id}`;
+      const relation =
+        depth === 1 ? "child" : depth === 2 ? "grandchild" : depth === 3 ? "great-grandchild" : "descendant";
+      const descendantRelation = depth === 1 ? "grandchild" : depth === 2 ? "great-grandchild" : "descendant";
+      const listLabel = depth === 1 ? "Grandchildren" : depth === 2 ? "Great-grandchildren" : "Descendants";
+      // Children can live in another project than their parent; say so,
+      // since nothing else in the tree shows a row's project.
+      const foreignProject =
+        siblingParentProjectId != null && child.projectId !== siblingParentProjectId
+          ? {
+              id: child.projectId,
+              name: projects.find((project) => project.id === child.projectId)?.name ?? null,
+            }
+          : undefined;
+      return (
+        <li key={child.id} className="list-none">
+          <ChildThreadRow
+            thread={child}
+            workflowEnabled={settledThreadIds !== null && !settledThreadIds.has(child.id)}
+            relation={relation}
+            now={now}
+            isActive={child.id === activeThreadId}
+            foreignProject={foreignProject}
+            onThreadOpen={onThreadOpen}
+            disclosure={
+              descendants.length > 0
+                ? {
+                    descendants,
+                    childrenByParent,
+                    relation: descendantRelation,
+                    expanded: descendantsExpanded,
+                    controls: descendantsId,
+                    onToggle: () => toggleDescendants(child.id),
+                  }
+                : undefined
+            }
+          />
+          {visibleDescendants.length > 0 ? (
+            <ul
+              id={descendantsId}
+              aria-label={`${listLabel} of ${threadDisplayTitle(child)}`}
+              data-grandchild-thread-list={depth === 1 ? "sidebar" : undefined}
+              className="bb-clay-branch flex flex-col"
+            >
+              {renderRows(visibleDescendants, depth + 1, path, child.projectId)}
+            </ul>
+          ) : null}
+        </li>
+      );
+    });
+
+  return (
+    <ul
+      id={id}
+      aria-label="Child threads"
+      data-child-thread-list="sidebar"
+      onContextMenu={(event) => event.stopPropagation()}
+      className="bb-clay-branch flex flex-col"
+    >
+      {renderRows(visibleThreads, 1, new Set(), parentProjectId)}
+    </ul>
+  );
+}
+
+interface ForeignProject {
+  id: string;
+  name: string | null;
+}
+
+function ChildThreadRow({
+  thread,
+  workflowEnabled,
+  relation,
+  now,
+  isActive = false,
+  foreignProject,
+  onThreadOpen,
+  disclosure,
+}: {
+  thread: PluginSidebarThread;
+  workflowEnabled: boolean;
+  relation: string;
+  now?: number;
+  isActive?: boolean;
+  /** Set when the thread's project differs from its parent's. */
+  foreignProject?: ForeignProject;
+  /** Runs on a click that bb's link routing opens; it does not navigate. */
+  onThreadOpen: () => void;
+  disclosure?: GrandchildDisclosure;
+}) {
+  const title = threadDisplayTitle(thread);
+  const workflow = useThreadWorkflow(thread.id, title, workflowEnabled);
+  const effectiveNow = now ?? Date.now();
+  const workingSince = useWorkingSinceContext();
+  const status = useThreadStatusSnapshot(thread);
+  const { thread: statusThread, limit, retry } = status;
+  const visibleStatus = limit
+    ? limitStatus(limit)
+    : threadStatusLabel(statusThread, workingSince.get(thread.id), effectiveNow, retry);
+  const asksForYou = threadAsksForInput(statusThread);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const { splitProps } = useSidebarThreadSplit(thread.id);
+  const canArchive = canParkThread(thread);
+  const RowAction = isRenaming ? "div" : "a";
+
+  return (
+    <RowContextMenu thread={thread} canArchive={canArchive} onRename={() => setIsRenaming(true)}>
+      <div
+        data-child-thread-row=""
+        data-active={isActive ? "true" : undefined}
+        data-clay-row=""
+        data-clay-current={isActive ? "true" : undefined}
+        data-clay-unread={thread.isUnread || thread.indicator === "unread-success" || undefined}
+        className={cn(
+          "group/child relative flex w-full min-w-0 items-center text-left",
+          isActive
+            ? "bg-sidebar-accent"
+            : asksForYou
+              ? "bg-[color:var(--bb-sidebar-needs-you-tint)] shadow-[inset_2px_0_0_0_var(--bb-sidebar-needs-you-accent)]"
+              : "hover:bg-sidebar-accent/60",
+        )}
+      >
+        <ThreadDetailsTooltip thread={thread} disabled={isRenaming} isOpen={isActive} {...workflow.card}>
+          <RowAction
+            data-child-thread-id={thread.id}
+            href={isRenaming ? undefined : thread.href}
+            aria-label={isRenaming ? undefined : childThreadOpenLabel(relation, title, visibleStatus, foreignProject)}
+            aria-current={isActive && !isRenaming ? "page" : undefined}
+            draggable={false}
+            onPointerDown={isRenaming ? undefined : splitProps.onPointerDown}
+            onClick={isRenaming ? undefined : onThreadOpen}
+            onKeyDown={isRenaming ? (event) => event.stopPropagation() : undefined}
+            className={cn(
+              "flex min-w-0 flex-1 items-center text-left outline-none focus-visible:ring-1 focus-visible:ring-ring",
+              isRenaming
+                ? "cursor-auto"
+                : splitProps.onPointerDown
+                  ? "cursor-grab active:cursor-grabbing"
+                  : "cursor-pointer",
+              "self-stretch gap-2 rounded-md",
+            )}
+          >
+            <CompactStatus thread={thread} now={effectiveNow} status={status} />
+            <ChildThreadIcon thread={thread} discClassName="size-3" />
+            <span className="bb-clay-copy">
+              <InlineThreadTitle
+                thread={thread}
+                editing={isRenaming}
+                onEditingChange={setIsRenaming}
+                className="bb-clay-title truncate"
+              />
+              {isActive ? <ClayCurrentMeta thread={thread} /> : null}
+              <ClayTouchSub thread={thread} status={status} now={effectiveNow} projectName={foreignProject?.name ?? null} />
+            </span>
+            {foreignProject ? <ForeignProjectMark project={foreignProject} /> : null}
+            <span className="sr-only">
+              <WorkflowBadge {...workflow.badge} />
+            </span>
+          </RowAction>
+        </ThreadDetailsTooltip>
+        {limit ? <RateLimitRecovery thread={thread} /> : null}
+        {disclosure ? <GrandchildDisclosureButton title={title} {...disclosure} /> : null}
+        <ClayRowEnd thread={thread} now={effectiveNow} canArchive={canArchive} />
+      </div>
+    </RowContextMenu>
+  );
+}
+
+function childThreadOpenLabel(
+  relation: string,
+  title: string,
+  status: string | null,
+  foreignProject?: ForeignProject,
+): string {
+  const project = foreignProject
+    ? `, in ${foreignProject.name ? `project ${foreignProject.name}` : "another project"}`
+    : "";
+  return `Open ${relation} thread: ${title}${project}${status ? `, ${status}` : ""}`;
+}
+
+/**
+ * The project icon on a child from another project than its parent. Only
+ * these rows subscribe to icon updates; same-project rows draw nothing.
+ */
+function ForeignProjectMark({ project }: { project: ForeignProject }) {
+  const [iconRevision, setIconRevision] = useState(0);
+  useRealtime(PROJECT_ICONS_CHANNEL, () => {
+    setIconRevision((revision) => revision + 1);
+  });
+  return (
+    <span data-foreign-project={project.id} className="flex shrink-0 items-center pl-1">
+      <ProjectFavicon src={projectIconUrl(project.id, iconRevision)} name={project.name} className="size-3" />
+    </span>
+  );
+}
