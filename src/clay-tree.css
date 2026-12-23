@@ -1280,3 +1280,80 @@
     display: none !important;
   }
 }
+
+/* Touch tree. The item spans its expanded subtree, the elbow only the row. */
+@media (any-pointer: coarse), (hover: none) {
+  [data-bb-sidebar-root][data-clay-hybrid="true"] [data-child-thread-list="sidebar"] {
+    --child-rail: color-mix(in srgb, var(--clay-touch-branch) 70%, transparent);
+  }
+
+  [data-bb-sidebar-root][data-clay-hybrid="true"] [data-child-thread-list="sidebar"] .bb-clay-branch {
+    margin-left: 24px !important;
+  }
+
+  [data-bb-sidebar-root][data-clay-hybrid="true"] [data-grandchild-thread-list] .bb-clay-branch {
+    margin-left: 12px !important;
+  }
+
+  [data-bb-sidebar-root][data-clay-hybrid="true"] [data-child-thread-list] li {
+    position: relative;
+  }
+
+  [data-bb-sidebar-root][data-clay-hybrid="true"] [data-child-thread-list] li:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 21px;
+    width: 1px;
+    background: var(--child-rail);
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  [data-bb-sidebar-root][data-clay-hybrid="true"] [data-clay-row][data-child-thread-row] {
+    min-height: 48px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    padding-block: 6px;
+  }
+
+  [data-bb-sidebar-root][data-clay-hybrid="true"] [data-clay-row][data-child-thread-row]:not([data-clay-current="true"])::after {
+    content: none;
+  }
+
+  [data-bb-sidebar-root][data-clay-hybrid="true"] [data-clay-row][data-child-thread-row]::before {
+    height: 50%;
+    width: 14px;
+    border-width: 0 0 1px 1px;
+    border-color: var(--child-rail);
+    border-radius: 0 0 0 7px;
+  }
+
+  [data-bb-sidebar-root][data-clay-hybrid="true"] [data-child-thread-row] > a[data-child-thread-id] {
+    padding-left: 24px;
+    column-gap: 6px;
+    align-items: center;
+  }
+
+  [data-bb-sidebar-root][data-clay-hybrid="true"] [data-child-thread-row] > a[data-child-thread-id] > .bb-clay-status {
+    align-self: center;
+    margin-top: 0;
+  }
+
+  [data-bb-sidebar-root][data-clay-hybrid="true"] [data-clay-row][data-child-thread-row] .bb-clay-title {
+    font-size: 15px;
+  }
+
+  [data-bb-sidebar-root][data-clay-hybrid="true"] [data-clay-row][data-child-thread-row]:not([data-clay-current],[data-clay-unread]) .bb-clay-title {
+    font-weight: 450;
+  }
+}
+@media (any-pointer: coarse), (hover: none) {
+  [data-bb-sidebar-root][data-clay-hybrid="true"] [data-clay-row][data-child-thread-row] .bb-clay-time {
+    grid-column: 2;
+    margin-left: 8px;
+  }
+
+  [data-bb-sidebar-root][data-clay-hybrid="true"] [data-clay-row][data-child-thread-row] [data-clay-disclosure],
+  [data-bb-sidebar-root][data-clay-hybrid="true"] [data-clay-row][data-child-thread-row][data-clay-current="true"]:not(:has([data-clay-disclosure])) .bb-clay-more {
+    grid-column: 3;
+  }
+}

@@ -2,6 +2,8 @@
 
 Group threads by project, spot unread replies and see your selection immediately while messages load.
 
+On touch screens, compact rows and continuous branch lines make child threads easier to follow. Long titles leave room for timestamps.
+
 ![BB preview with demo threads](./screenshots/light.jpg)
 
 ## Installation

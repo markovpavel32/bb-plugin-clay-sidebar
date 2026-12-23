@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-clay-sidebar",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "description": "Group threads by project, spot unread replies and see your selection immediately while messages load.",
   "license": "MIT",
