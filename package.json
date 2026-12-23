@@ -1,8 +1,8 @@
 {
   "name": "bb-plugin-clay-sidebar",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "type": "module",
-  "description": "Group threads by project, spot unread replies and see your selection immediately while messages load.",
+  "description": "Track unread replies and follow child threads by project, even on mobile.",
   "license": "MIT",
   "author": "Pavel Markov (https://github.com/markovpavel32)",
   "engines": {
@@ -11,9 +11,9 @@
   },
   "bb": {
     "name": "Clay Sidebar",
-    "description": "Group threads by project, spot unread replies and see your selection immediately while messages load.",
+    "description": "Track unread replies and follow child threads by project, even on mobile.",
     "branding": {
-      "icon": "PanelLeft"
+      "icon": "./icon.svg"
     },
     "app": "./app.tsx",
     "server": "./src/server.ts",
@@ -22,9 +22,13 @@
   "keywords": [
     "bb-plugin",
     "sidebar",
-    "threads",
-    "inbox",
-    "spaces"
+    "unread",
+    "projects",
+    "nested-threads",
+    "mobile",
+    "spaces",
+    "pin",
+    "snooze"
   ],
   "scripts": {
     "build": "bb plugin build",
@@ -71,8 +75,9 @@
   "bbMarketplace": {
     "category": "thread-management",
     "screenshots": [
-      "./screenshots/light.jpg",
-      "./screenshots/dark.jpg"
+      "./screenshots/branch.jpg",
+      "./screenshots/mobile.jpg",
+      "./screenshots/light.jpg"
     ]
   }
 }
